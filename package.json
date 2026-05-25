@@ -1,17 +1,11 @@
 {
-  "name": "aizen-discord-auth",
+  "name": "discord-ai-server-builder",
   "version": "1.0.0",
-  "description": "Sito web con Discord OAuth2",
+  "description": "Bot open-source per creare server Discord con l'IA",
   "main": "index.js",
-  "scripts": {
-    "start": "node index.js"
-  },
   "dependencies": {
-    "express": "^4.18.2",
-    "express-session": "^1.17.3",
-    "passport": "^0.6.0",
-    "passport-discord": "^0.1.4"
+    "discord.js": "^14.14.1",
+    "dotenv": "^16.4.5",
+    "openai": "^4.28.0"
   }
 }
-
-
