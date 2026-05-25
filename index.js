@@ -1,14 +1,16 @@
 const { Client, GatewayIntentBits, SlashCommandBuilder, REST, Routes, ChannelType, EmbedBuilder } = require('discord.js');
-const { OpenAI } = require('openai');
+const { GoogleGenAI, Type } = require('@google/genai');
 require('dotenv').config();
 
 const client = new Client({ intents: [GatewayIntentBits.Guilds] });
-const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+
+// Inizializzazione di Gemini con la nuova libreria ufficiale
+const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
 const commands = [
     new SlashCommandBuilder()
         .setName('creaserver')
-        .setDescription('Crea un server avanzato con font speciali, emoji ed embed.')
+        .setDescription('Crea un server avanzato gratis usando Google Gemini')
         .addStringOption(option => 
             option.setName('prompt')
                 .setDescription('Tema del server')
@@ -18,7 +20,7 @@ const commands = [
                 .setDescription('Scegli lo stile estetico dei canali')
                 .setRequired(false)
                 .addChoices(
-                    { name: '𝖢𝗒𝖻𝖾𝗋𝗉𝗎𝗇𝗄 / 𝖬𝗈𝖽𝖾𝗋𝗇𝗈', value: 'cyberpunk' },
+                    { name: '𝖢𝗒𝖻𝖾𝗋𝗉𝗎нк / 𝖬𝗈𝖽𝖾𝗋𝗇𝗈', value: 'cyberpunk' },
                     { name: '『 𝖤𝗌𝗍𝖾𝗍𝗂𝖼𝗈 / 𝖦𝖺𝗆𝗂𝗇𝗀 』', value: 'aesthetic' },
                     { name: 'Minimal / Pulito', value: 'minimal' }
                 ))
@@ -28,7 +30,7 @@ const rest = new REST({ version: '10' }).setToken(process.env.DISCORD_TOKEN);
 (async () => {
     try {
         await rest.put(Routes.applicationCommands(process.env.CLIENT_ID), { body: commands });
-        console.log('Comandi avanzati registrati!');
+        console.log('Comandi per Gemini registrati con successo!');
     } catch (error) { console.error(error); }
 })();
 
@@ -43,84 +45,103 @@ client.on('interactionCreate', async interaction => {
             return interaction.reply({ content: "❌ Permessi insufficienti.", ephemeral: true });
         }
 
-        await interaction.reply(`🔮 **AI all'opera...** Sto progettando un server a tema *"${promptUtente}"* con stile *${stilescelto}*. Attendi...`);
+        await interaction.reply(`🔮 **Gemini è all'opera...** Sto progettando un server a tema *"${promptUtente}"* con stile *${stilescelto}*. Attendi qualche secondo...`);
 
         try {
-            const response = await openai.chat.completions.create({
-                model: "gpt-4o-mini",
-                messages: [
-                    { 
-                        role: "system", 
-                        content: `Sei un Designer professionista di server Discord. Il tuo compito è generare il layout strutturale basandoti sulla richiesta.
-                        REGOLE DI COSTRUZIONE ESTETICA:
-                        1. Usa SIMBOLI UNICODE e FONT SPECIALI per i nomi (es. ─── ⋆⋅☆⋅⋆ ─── per i divisori, o lettere matematiche come 𝖢𝖧𝖠𝖳, 𝘎𝘈𝘔𝘐𝘕𝘎).
-                        2. Ogni canale deve avere un'emoji complessa e coerente all'inizio del nome.
-                        3. Se lo stile richiesto è 'cyberpunk', usa simboli geometrici duri (🔋, 🪐, ⚡, 💻, 〢, 🛑). Se è 'aesthetic', usa simboli soft (『』, ☁️, 🪐, 🎧, ⋆). Se è 'minimal', usa uno stile pulito (・ canale).
-                        4. Per il canale principale di ogni categoria, scrivi una breve "descrizione_benvenuto" accattivante che il bot invierà come messaggio iniziale.
-                        
-                        Rispondi ESCLUSIVAMENTE con un JSON strutturato così:
-                        {
-                          "categories": [
-                            {
-                              "name": "『 Nome Categoria 』",
-                              "channels": [
-                                { "name": "💬・chat-generale", "type": "text", "welcome_desc": "Benvenuto nell'hub principale! Qui si parla di tutto." },
-                                { "name": "🔊｜𝖫𝗈𝖻𝖻𝗒 𝖵𝗈𝖼𝖺𝗅𝖾", "type": "voice", "welcome_desc": "" }
-                              ]
-                            }
-                          ]
-                        }` 
-                    },
-                    { role: "user", content: `Crea un server a tema: "${promptUtente}". Stile estetico richiesto dei font: ${stilescelto}.` }
-                ],
-                response_format: { type: "json_object" }
+            // Definiamo rigorosamente lo schema JSON per forzare Gemini a rispondere correttamente
+            const schemaStruttura = {
+                type: Type.OBJECT,
+                properties: {
+                    categories: {
+                        type: Type.ARRAY,
+                        items: {
+                            type: Type.OBJECT,
+                            properties: {
+                                name: { type: Type.STRING },
+                                channels: {
+                                    type: Type.ARRAY,
+                                    items: {
+                                        type: Type.OBJECT,
+                                        properties: {
+                                            name: { type: Type.STRING },
+                                            type: { type: Type.STRING }, // 'text' o 'voice'
+                                            welcome_desc: { type: Type.STRING }
+                                        },
+                                        required: ["name", "type", "welcome_desc"]
+                                    }
+                                }
+                            },
+                            required: ["name", "channels"]
+                        }
+                    }
+                },
+                required: ["categories"]
+            };
+
+            // Chiamata ai modelli di testo di Gemini (usiamo gemini-2.5-flash per velocità ed efficienza)
+            const response = await ai.models.generateContent({
+                model: 'gemini-2.5-flash',
+                contents: `Crea la struttura di un server Discord a tema: "${promptUtente}". Stile estetico dei font e delle emoji richiesto: ${stilescelto}.`,
+                config: {
+                    // Istruzioni di sistema per guidare il comportamento estetico dell'IA
+                    systemInstruction: `Sei un Designer professionista di server Discord. Genera strutture organizzate e bellissime.
+                    REGOLE ESTETICHE:
+                    1. Usa SIMBOLI UNICODE e FONT SPECIALI matematici per i nomi dei canali e delle categorie (es. ─── ⋆⋅☆⋅⋆ ───, 𝖢𝖧𝖠𝖳, 𝘎𝘈𝘔𝘐𝘕𝘎).
+                    2. Ogni canale deve avere un'emoji complessa all'inizio del nome coerente con il tema.
+                    3. Se lo stile richiesto è 'cyberpunk', usa simboli geometrici duri (🔋, ⚡, 💻, 〢). Se è 'aesthetic', usa simboli soft (『』, ☁️, 🪐, 🎧). Se è 'minimal', usa uno stile molto pulito (es. "・ nome").
+                    4. Per ogni canale testuale, fornisci una descrizione di benvenuto accattivante nel campo welcome_desc.`,
+                    // Forziamo l'output a essere SOLO il JSON richiesto
+                    responseMimeType: 'application/json',
+                    responseSchema: schemaStruttura,
+                }
             });
 
-            const strutturaServer = JSON.parse(response.choices[0].message.content);
+            // Gemini restituisce il JSON pulito direttamente nel testo
+            const strutturaServer = JSON.parse(response.text);
             const guild = interaction.guild;
 
-            await interaction.editReply("🏗️ Struttura generata dall'IA. Inizio la formattazione dei canali e l'iniezione dei font speciali...");
+            await interaction.editReply("🏗️ Struttura ricevuta da Gemini. Inizio la creazione dei canali avanzati sul server...");
 
             for (const categoria of strutturaServer.categories) {
-                // Crea Categoria
+                // Crea la Categoria su Discord
                 const catCreato = await guild.channels.create({
                     name: categoria.name,
                     type: ChannelType.GuildCategory
                 });
 
                 for (const canale of categoria.channels) {
-                    // Normalizza il nome per i canali testuali (Discord forza il minuscolo e niente spazi per i canali di testo, ma accetta caratteri unicode speciali)
                     let nomeCanale = canale.name;
+                    // Discord forza le minuscole e rimuove spazi nei canali di testo standard, ma accetta l'Unicode
                     if (canale.type === 'text') {
                         nomeCanale = nomeCanale.toLowerCase().replace(/\s+/g, '-');
                     }
 
-                    // Crea Canale
+                    // Crea il Canale (Testo o Voce)
                     const nuovoCanale = await guild.channels.create({
                         name: nomeCanale,
                         type: canale.type === 'voice' ? ChannelType.GuildVoice : ChannelType.GuildText,
                         parent: catCreato.id
                     });
 
-                    // Se è un canale di testo e ha una descrizione di benvenuto, invia un Embed stilizzato
+                    // Se è un canale testuale e ha una descrizione, invia il messaggio Embed
                     if (canale.type === 'text' && canale.welcome_desc) {
                         const welcomeEmbed = new EmbedBuilder()
-                            .setColor('#7289DA')
+                            .setColor('#34a853') // Verde in onore di Gemini/Google
                             .setTitle(`✨ Benvenuti in ${nuovoCanale.name}!`)
                             .setDescription(canale.welcome_desc)
                             .setTimestamp()
-                            .setFooter({ text: 'Generato con Intelligenza Artificiale' });
+                            .setFooter({ text: 'Struttura generata gratuitamente con Google Gemini 2.5' });
 
                         await nuovoCanale.send({ embeds: [welcomeEmbed] });
                     }
                 }
             }
 
-            await interaction.followUp("🌟 **Server configurato con successo!** Font speciali applicati, canali divisi e messaggi di benvenuto inviati nei canali principali.");
+            await interaction.followUp("🌟 **Server configurato con successo!** Gemini ha applicato font speciali, emoji complesse e messaggi descrittivi.");
 
         } catch (error) {
-            console.error(error);
-            await interaction.editReply("❌ Errore critico durante la generazione estetica del server.");
+            console.error("Errore durante la generazione:", error);
+            await interaction.editReply("❌ Si è verificato un errore critico durante la generazione con Gemini.");
         }
     }
 });
