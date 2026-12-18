@@ -1,0 +1,6 @@
+aiohttp
+asyncpg
+cryptography
+discord.py
+Flask
+rebootpy
